@@ -54,9 +54,11 @@ API REST para gestionar **usuarios, equipos y tareas** en equipo. Construida con
 | --------------- | ----------- | ------------------------------------------------------------------ | ----------------------------------------- |
 | `PORT`          | No          | Puerto del servidor (por defecto 3000)                             | `3000`                                    |
 | `MONGODB_URI`   | **Sí**      | Cadena de conexión de MongoDB Atlas                                | `mongodb+srv://usuario:clave@cluster...`  |
-| `DB_NAME`       | No          | Nombre de la base de datos, usado con la opción `dbName`          | `taskflow`                                |
+| `DB_NAME`       | **Sí**          | Nombre de la base de datos, usado con la opción `dbName`          | `taskflow`                                |
 | `MAX_POOL_SIZE` | No          | Tamaño máximo del pool de conexiones (por defecto 10)             | `10`                                      |
 | `NODE_ENV`      | No          | `development` o `production`                                       | `development`                             |
+| `CORS_ORIGIN` | **Sí** | Origen del frontend permitido, sin barra final | `http://localhost:5173` |
+| `LOG_LEVEL` | No | Detalle de los logs JSON (por defecto `info`) | `info` |
 
 > El archivo `.env.example` no contiene credenciales reales.
 
