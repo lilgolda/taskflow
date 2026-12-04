@@ -17,10 +17,10 @@ La API es la del proyecto final del módulo anterior (usuarios, equipos y tareas
 
 | Qué | URL |
 |---|---|
-| Aplicación (Vercel) | _pendiente: URL_FRONTEND_ |
-| API (Render) | _pendiente: URL_API_ |
-| Estado de la API | _pendiente: URL_API_/health |
-| Página de estado | _pendiente: URL_STATUS_ |
+| Aplicación (Vercel) | https://taskflow-eta-sepia.vercel.app |
+| API (Render) | https://taskflow-api-0ke7.onrender.com |
+| Estado de la API | https://taskflow-api-0ke7.onrender.com/health |
+| Página de estado | https://stats.uptimerobot.com/1XpiPrJf3b |
 
 ### Arquitectura
 

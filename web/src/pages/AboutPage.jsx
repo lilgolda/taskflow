@@ -6,6 +6,11 @@ export default function AboutPage() {
       <p className="muted">
         Recarga esta página (F5): si sigue viéndose, Nginx está sirviendo bien las rutas de React Router.
       </p>
+      <p>
+        <a href="https://stats.uptimerobot.com/1XpiPrJf3b" target="_blank" rel="noreferrer">
+          Ver el estado del servicio
+        </a>
+      </p>
     </section>
   );
 }
