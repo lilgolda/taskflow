@@ -1,23 +1,20 @@
 const mongoose = require('mongoose');
+const { logger } = require('./logger');
 
 // Se llama UNA sola vez desde server.js al iniciar el servidor.
 // Mongoose mantiene un pool de conexiones que reutiliza en todas las peticiones.
 const connectDB = async () => {
-  const uri = process.env.MONGODB_URI;
+  mongoose.connection.on('disconnected', () => logger.warn('MongoDB desconectado'));
+  mongoose.connection.on('reconnected', () => logger.info('MongoDB reconectado'));
 
-  if (!uri) {
-    throw new Error('Falta la variable MONGODB_URI en el archivo .env');
-  }
-
-  const connection = await mongoose.connect(uri, {
-    dbName: process.env.DB_NAME || 'taskflow',
+  // config/env.js ya comprobó que MONGODB_URI y DB_NAME existen
+  await mongoose.connect(process.env.MONGODB_URI, {
+    dbName: process.env.DB_NAME,
     maxPoolSize: Number(process.env.MAX_POOL_SIZE) || 10,
     serverSelectionTimeoutMS: 10000,
   });
 
-  console.log(
-    `MongoDB conectado: ${connection.connection.host} (base de datos: ${connection.connection.name})`
-  );
+  logger.info({ database: process.env.DB_NAME }, 'MongoDB conectado');
 };
 
 module.exports = connectDB;

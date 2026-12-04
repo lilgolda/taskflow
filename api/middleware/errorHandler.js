@@ -1,3 +1,5 @@
+const { logger } = require('../config/logger');
+
 // Middleware centralizado de errores (debe registrarse al final en app.js).
 // Todas las respuestas de error tienen el mismo formato:
 // { success: false, status: 400, message: "...", errors?: [...] }
@@ -39,7 +41,7 @@ const errorHandler = (err, req, res, next) => {
   }
 
   if (statusCode === 500) {
-    console.error(err);
+    (req.log || logger).error({ err }, 'Error no controlado');
   }
 
   const body = { success: false, status: statusCode, message };

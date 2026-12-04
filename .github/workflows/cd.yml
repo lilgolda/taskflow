@@ -68,3 +68,29 @@ jobs:
           build-args: ${{ matrix.image == 'taskflow-web' && format('VITE_API_URL={0}', vars.VITE_API_URL) || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # Después de publicar las imágenes, avisa a Render para que despliegue la API.
+  # El frontend no está aquí: Vercel despliega solo al detectar el push a main.
+  deploy-api:
+    name: deploy-api
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Lanzar el deploy hook de Render
+        env:
+          # La URL del hook permite desplegar sin contraseña: es un secreto.
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/taskflow-api
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::warning::Falta el secret RENDER_DEPLOY_HOOK_URL: la API no se ha desplegado."
+            exit 0
+          fi
+          # Se despliega la imagen exacta de este commit, no "latest".
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 3 --max-time 30 --get \
+            --data-urlencode "imgURL=${IMAGE}:sha-${GITHUB_SHA::7}" \
+            "$DEPLOY_HOOK"
+          echo "Deploy solicitado: ${IMAGE}:sha-${GITHUB_SHA::7}"

@@ -3,15 +3,87 @@
 [![CI](https://github.com/lilgolda/taskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/lilgolda/taskflow/actions/workflows/ci.yml)
 [![CD](https://github.com/lilgolda/taskflow/actions/workflows/cd.yml/badge.svg)](https://github.com/lilgolda/taskflow/actions/workflows/cd.yml)
 
-Gestor de tareas por equipos: **React (Vite) + Node.js (Express) + MongoDB**, contenerizado con Docker Compose.
+Gestor de tareas por equipos: **React (Vite) + Node.js (Express) + MongoDB**, contenerizado con Docker Compose y desplegado en Vercel, Render y MongoDB Atlas.
 
 La API es la del proyecto final del módulo anterior (usuarios, equipos y tareas). Su documentación completa (endpoints, filtros, aggregation pipeline, errores) está en [`api/README.md`](api/README.md).
 
 | Servicio | Build / imagen | Puerto en el host | Descripción |
 |---|---|---|---|
-| `web` | `web/Dockerfile` (Node → Nginx) | **8080** → 80 | Frontend React servido por Nginx |
-| `api` | `api/Dockerfile` (Node 22 Alpine) | **3000** → 3000 | API REST (`/api/tasks`, `/api/teams`, `/api/users`) |
+| `web` | `web/Dockerfile` (Node → Nginx) | **8080** → 8080 | Frontend React servido por Nginx |
+| `api` | `api/Dockerfile` (Node 22 Alpine) | **3000** → 3000 | API REST (`/api/tasks`, `/api/teams`, `/api/users`) y `/health` |
 | `mongo` | `mongo:7` | no se publica | Base de datos, solo accesible en la red interna |
+
+## Producción
+
+| Qué | URL |
+|---|---|
+| Aplicación (Vercel) | _pendiente: URL_FRONTEND_ |
+| API (Render) | _pendiente: URL_API_ |
+| Estado de la API | _pendiente: URL_API_/health |
+| Página de estado | _pendiente: URL_STATUS_ |
+
+### Arquitectura
+
+```mermaid
+flowchart LR
+  U[Navegador] -->|https| V[Vercel<br/>frontend React]
+  U -->|https, CORS limitado a Vercel| R[Render<br/>API Express en Docker]
+  R -->|TLS, usuario propio| A[(MongoDB Atlas)]
+  M[Monitor de uptime] -->|GET /health| R
+  G[GitHub: merge a main] -->|integración de Git| V
+  G -->|cd.yml| C[GHCR<br/>imágenes Docker]
+  C -->|deploy hook con sha| R
+```
+
+- **Vercel** compila `web/` y sirve los archivos estáticos. `web/vercel.json` hace lo mismo que `try_files` en Nginx: devuelve `index.html` para las rutas de React Router.
+- **Render** ejecuta la imagen `ghcr.io/lilgolda/taskflow-api` que publica el CD. No compila nada.
+- **MongoDB Atlas** guarda los datos. La API usa un usuario propio que solo tiene permisos sobre la base `taskflow`.
+- La imagen `taskflow-web` y el servicio `mongo` de Compose son para ejecutar el proyecto en local.
+
+### Configuración en cada plataforma
+
+| Dónde | Variable | Valor |
+|---|---|---|
+| Render | `MONGODB_URI` | Cadena de conexión de Atlas (**secreta**) |
+| Render | `DB_NAME` | `taskflow` |
+| Render | `CORS_ORIGIN` | URL del frontend en Vercel, sin barra final |
+| Render | `NODE_ENV` | `production` |
+| Render | `PORT` | La asigna Render automáticamente |
+| Vercel | `VITE_API_URL` | URL de la API en https terminada en `/api` |
+| GitHub (secret) | `RENDER_DEPLOY_HOOK_URL` | Deploy hook del servicio de Render (**secreto**) |
+
+En Render, **Health Check Path** es `/health`.
+
+## Operación (runbook)
+
+**¿Está sana la aplicación?** Abre `/health` en la API. Responde `200` con `"database":"up"`, o `503` con `"database":"down"` si MongoDB no contesta. El monitor de uptime hace esta misma consulta y avisa por correo si falla.
+
+**¿Dónde veo los logs?**
+
+| Qué | Dónde |
+|---|---|
+| API en producción | Render › servicio › **Logs** |
+| Compilación del frontend | Vercel › proyecto › **Deployments** › **Build Logs** |
+| Pipeline | GitHub › **Actions** |
+| API en local | `docker compose logs -f api` |
+
+Los logs son JSON, una línea por evento. Para buscar problemas filtra por `"level":"error"`; `req.id` identifica una petición concreta. No se registran cabeceras, body ni parámetros de la URL, y las cadenas de conexión se ocultan.
+
+**¿Cómo hago rollback?**
+
+1. **API:** en Render › servicio › **Events**, busca el último deploy que funcionaba y pulsa **Rollback**. Cada deploy usa una imagen `sha-<commit>`, así que vuelve exactamente a ese código.
+2. **Frontend:** en Vercel › **Deployments**, abre el último deploy correcto y elige **Instant Rollback**.
+3. **Después, arregla `main`:** revierte el cambio con un pull request (botón **Revert** del PR). Si no, el siguiente merge volvería a publicar el error.
+
+**Problemas frecuentes**
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| El deploy falla con `Configuración no válida: falta …` | Falta una variable en Render | Añádela en **Environment** |
+| `/health` responde 503 | Atlas no acepta la conexión | Revisa en Atlas **Network Access** y el usuario |
+| El navegador muestra un error de CORS | `CORS_ORIGIN` no coincide con la URL del frontend | Corrígela en Render, con `https://` y sin barra final |
+| El frontend llama a `localhost` | Falta `VITE_API_URL` en Vercel | Añádela y vuelve a desplegar: se incrusta al compilar |
+| La primera petición tarda cerca de un minuto | El plan gratuito de Render se duerme sin tráfico | Espera a que despierte |
 
 ## Requisitos previos
 
@@ -24,7 +96,7 @@ La API es la del proyecto final del módulo anterior (usuarios, equipos y tareas
 
 ```bash
 # 1. Clonar el repositorio
-git clone <URL-del-repositorio> taskflow
+git clone https://github.com/lilgolda/taskflow.git taskflow
 cd taskflow
 
 # 2. Crear el archivo de variables a partir de la plantilla
@@ -52,7 +124,7 @@ Orden de arranque: `mongo` (healthy) → `api` (healthy) → `web`.
 |---|---|
 | Aplicación | http://localhost:8080 |
 | Ruta interna de React (prueba de `try_files`) | http://localhost:8080/teams (recarga con F5) |
-| API: comprobación | http://localhost:3000/ |
+| API: estado | http://localhost:3000/health |
 | API: tareas (JSON) | http://localhost:3000/api/tasks |
 | API: equipos (JSON) | http://localhost:3000/api/teams |
 
@@ -85,6 +157,8 @@ docker compose down -v
 | `MONGO_ROOT_USER` / `MONGO_ROOT_PASSWORD` | Usuario administrador que crea Mongo; la API los usa para armar `MONGODB_URI` |
 | `MONGO_DB` | Nombre de la base de datos (llega a la API como `DB_NAME`) |
 | `MAX_POOL_SIZE` | Pool de conexiones de Mongoose |
+| `CORS_ORIGIN` | Origen del frontend que puede llamar a la API |
+| `LOG_LEVEL` | Detalle de los logs: `debug`, `info`, `warn` o `error` |
 | `VITE_API_URL` | URL de la API que usa el navegador; se pasa como `ARG` al build del frontend |
 
 ## Pipeline CI/CD (GitHub Actions)
@@ -113,6 +187,8 @@ Una matriz construye y publica las dos imágenes en GitHub Container Registry, c
 | Merge a `main` | `sha-<commit>` y `latest` |
 | Tag de Git `v1.0.0` | `1.0.0`, `1.0` y `sha-<commit>` |
 
+En `main`, cuando las dos imágenes están publicadas, el job `deploy-api` llama al deploy hook de Render con la imagen `sha-<commit>` recién creada. A la vez, Vercel detecta el push y despliega el frontend. No hay pasos manuales.
+
 Para publicar una versión:
 
 ```bash
@@ -132,6 +208,7 @@ docker pull ghcr.io/lilgolda/taskflow-web:1.0.0
 | Nombre | Tipo | Uso |
 |---|---|---|
 | `GITHUB_TOKEN` | Secret automático de GitHub | Login en GHCR desde `cd.yml`. No hay tokens personales en el repositorio |
+| `RENDER_DEPLOY_HOOK_URL` | Secret | Deploy hook de Render que usa `cd.yml` para desplegar la API |
 | `VITE_API_URL` | Variable del repositorio (`vars.VITE_API_URL`) | URL de la API que se inyecta al compilar el frontend, en CI y en CD |
 
 Se configuran en **Settings › Secrets and variables › Actions**. Ningún valor sensible está escrito en los workflows ni se imprime en los logs.
@@ -158,6 +235,7 @@ taskflow/
 │   ├── Dockerfile
 │   ├── .dockerignore
 │   ├── nginx.conf
+│   ├── vercel.json
 │   ├── package.json
 │   ├── package-lock.json
 │   └── src/
@@ -170,7 +248,7 @@ taskflow/
 
 ## Desarrollo sin Docker
 
-La API se puede seguir ejecutando como en el módulo anterior (con MongoDB Atlas o un Mongo local), usando `api/.env.example`:
+La API se puede seguir ejecutando como en el módulo anterior (con MongoDB Atlas o un Mongo local), copiando `api/.env.example` a `api/.env`:
 
 ```bash
 cd api && npm install && npm run dev         # http://localhost:3000

@@ -32,6 +32,9 @@ services:
       MONGODB_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin
       DB_NAME: ${MONGO_DB}
       MAX_POOL_SIZE: ${MAX_POOL_SIZE:-10}
+      # Único dominio que puede llamar a la API desde un navegador.
+      CORS_ORIGIN: ${CORS_ORIGIN:?Define CORS_ORIGIN en .env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "3000:3000"
     depends_on:
@@ -40,8 +43,8 @@ services:
     networks:
       - taskflow-net
     healthcheck:
-      # GET / responde "TaskFlow API funcionando"; el servidor solo escucha después de conectar a Mongo.
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      # /health hace un ping a Mongo y responde 503 si falla (wget termina con error).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -55,7 +58,7 @@ services:
     image: taskflow-web:1.0.0
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       api:
         condition: service_healthy

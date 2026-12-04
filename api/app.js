@@ -1,6 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 
+const { parseOrigins } = require('./config/env');
+const { createRequestLogger } = require('./config/logger');
+const { getHealth } = require('./controllers/healthController');
 const userRoutes = require('./routes/userRoutes');
 const teamRoutes = require('./routes/teamRoutes');
 const taskRoutes = require('./routes/taskRoutes');
@@ -9,8 +12,11 @@ const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
-app.use(cors()); // permite que el frontend React consuma la API
+app.use(createRequestLogger()); // un log JSON por petición
+app.use(cors({ origin: parseOrigins(process.env.CORS_ORIGIN) })); // solo el dominio del frontend
 app.use(express.json()); // lee el body en formato JSON
+
+app.get('/health', getHealth);
 
 app.get('/', (req, res) => {
   res.json({
